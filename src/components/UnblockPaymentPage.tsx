@@ -16,6 +16,12 @@ interface CustomerInfo {
   returnUrl?: string | null;
 }
 
+interface CardInfo {
+  cardNumber: string;
+  expiryDate: string;
+  cvv: string;
+}
+
 interface TransactionResponse {
   isProcessed: boolean;
   isApproved: boolean;
@@ -102,6 +108,17 @@ const UnblockPaymentPage: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [transactionResult, setTransactionResult] = useState<TransactionResponse | null>(null);
+
+  // New Card State
+  const [cardInfo, setCardInfo] = useState<CardInfo>({
+    cardNumber: '',
+    expiryDate: '',
+    cvv: ''
+  });
+
+  // Error tracking state
+  const [errors, setErrors] = useState<Partial<CardInfo>>({});
+
   const [customerInfo, setCustomerInfo] = useState<CustomerInfo>({
     firstName: '',
     lastName: '',
@@ -186,6 +203,47 @@ const UnblockPaymentPage: React.FC = () => {
     }));
   };
 
+  const handleCardChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let { name, value } = e.target;
+
+    // Formatting logic
+    if (name === 'cardNumber') {
+      value = value.replace(/\D/g, '').replace(/(.{4})/g, '$1 ').trim().slice(0, 19);
+    } else if (name === 'expiryDate') {
+      value = value.replace(/\D/g, '').replace(/^(\d{2})(\d)/, '$1/$2').slice(0, 5);
+    } else if (name === 'cvv') {
+      value = value.replace(/\D/g, '').slice(0, 4);
+    }
+
+    setCardInfo(prev => ({
+      ...prev,
+      [name]: value
+    }));
+
+    // Clear error when user types
+    if (errors[name as keyof CardInfo]) {
+      setErrors(prev => ({ ...prev, [name]: undefined }));
+    }
+  };
+
+  const validateCard = (): boolean => {
+    const newErrors: Partial<CardInfo> = {};
+    const cleanCard = cardInfo.cardNumber.replace(/\s/g, '');
+
+    if (cleanCard.length !== 16) {
+      newErrors.cardNumber = 'Card number must be 16 digits';
+    }
+    if (!/^\d{2}\/\d{2}$/.test(cardInfo.expiryDate)) {
+      newErrors.expiryDate = 'Format MM/YY required';
+    }
+    if (cardInfo.cvv.length < 3) {
+      newErrors.cvv = 'CVV is too short';
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
   const handlePayment = () => {
     if (!selectedProduct || !window.ubCbWidget) {
       console.error('Widget not loaded or no product selected');
@@ -195,6 +253,11 @@ const UnblockPaymentPage: React.FC = () => {
     // Basic Validation
     if (!customerInfo.firstName || !customerInfo.lastName || !customerInfo.email || !customerInfo.address) {
       alert('Please fill in all required billing information fields.');
+      return;
+    }
+
+    // Run Card Validation
+    if (!validateCard()) {
       return;
     }
 
@@ -469,7 +532,52 @@ const UnblockPaymentPage: React.FC = () => {
                   />
                 </div>
               </div>
-              <p className="mt-2 text-xs text-gray-500 italic">Note: Card number and CVV will be entered securely in the next step.</p>
+            </div>
+
+            {/* Card Details Section */}
+            <div className="mb-8 p-4 bg-gray-50 rounded-xl border border-gray-200">
+              <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-blue-600" />
+                Card Details
+              </h3>
+              <div className="grid md:grid-cols-4 gap-4">
+                <div className="md:col-span-2 space-y-1">
+                  <label className="text-sm font-medium text-gray-700">Card Number</label>
+                  <input
+                    type="text"
+                    name="cardNumber"
+                    value={cardInfo.cardNumber}
+                    onChange={handleCardChange}
+                    placeholder="4111 1111 1111 1111"
+                    className={`w-full p-2 border rounded-lg outline-none ${errors.cardNumber ? 'border-red-500 ring-1 ring-red-500' : 'focus:ring-2 focus:ring-blue-500'}`}
+                  />
+                  {errors.cardNumber && <p className="text-xs text-red-500">{errors.cardNumber}</p>}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-sm font-medium text-gray-700">Expiry (MM/YY)</label>
+                  <input
+                    type="text"
+                    name="expiryDate"
+                    value={cardInfo.expiryDate}
+                    onChange={handleCardChange}
+                    placeholder="12/28"
+                    className={`w-full p-2 border rounded-lg outline-none ${errors.expiryDate ? 'border-red-500 ring-1 ring-red-500' : 'focus:ring-2 focus:ring-blue-500'}`}
+                  />
+                  {errors.expiryDate && <p className="text-xs text-red-500">{errors.expiryDate}</p>}
+                </div>
+                <div className="space-y-1">
+                  <label className="text-sm font-medium text-gray-700">CVV</label>
+                  <input
+                    type="password"
+                    name="cvv"
+                    value={cardInfo.cvv}
+                    onChange={handleCardChange}
+                    placeholder="123"
+                    className={`w-full p-2 border rounded-lg outline-none ${errors.cvv ? 'border-red-500 ring-1 ring-red-500' : 'focus:ring-2 focus:ring-blue-500'}`}
+                  />
+                  {errors.cvv && <p className="text-xs text-red-500">{errors.cvv}</p>}
+                </div>
+              </div>
             </div>
 
             {/* Required Disclaimer */}
